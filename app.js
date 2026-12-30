@@ -71,7 +71,13 @@ function filterRecipes(recipes,query,isFavorite,onlyFavorite){
  const q=String(query||"").trim().toLowerCase();
  return recipes.filter(r=>(!onlyFavorite||isFavorite(r))&&(!q||[r.name,r.category,recipeGroup(r),r.description,...(r.reagents||[]).flatMap(x=>[x.name,...(x.alternatives||[])])].some(x=>String(x??"").toLowerCase().includes(q))));
 }
-if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial,recipeGroup,groupRecipes,filterRecipes};
+// Wowhead's documented links resolve the version-specific icons and tooltip.
+function wowheadReference(kind,id){
+ const value=String(id??"");
+ if(!["item","spell"].includes(kind)||!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<=0)return null;
+ return {url:"https://www.wowhead.com/forever/"+kind+"="+value,query:kind+"="+value+"&domain=forever"};
+}
+if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial,recipeGroup,groupRecipes,filterRecipes,wowheadReference};
 if(typeof document!=="undefined"){
 let data=base,failed=false,selected=null,qty=1,onlyFav=false,favs={};
 const collapsed=new Set();
@@ -83,6 +89,29 @@ function text(tag,value,className){const el=document.createElement(tag);el.textC
 function button(value,handler,className="button"){const el=text("button",value,className);el.type="button";el.addEventListener("click",handler);return el;}
 function glyph(category){if(category==="material")return ["◇","material"];if(/weapon|shield|rod/i.test(category))return ["✦","weapon"];if(/cloak|chest|bracer|glove|boot|head|leg|shoulder|waist/i.test(category))return ["✧","cloth"];return ["◇","arcane"];}
 function tile(category,large=false){const [g,s]=glyph(category);const el=text("span",g,"tile"+(large?" large":""));el.dataset.style=s;el.setAttribute("aria-hidden","true");return el;}
+// The external plugin may be blocked or load slowly; the original neutral tile
+// remains visible and the item/recipe name always works as a direct link.
+function wowheadEntity(kind,id,name,category,large=false){
+ const wrap=text("span","","wowhead-entity"+(large?" wowhead-recipe":" wowhead-material"));
+ const fallback=tile(category,large);fallback.classList.add("icon-fallback");wrap.append(fallback);
+ const reference=wowheadReference(kind,id);
+ const label=text(reference?"a":"span",name,"wowhead-link"+(large?" recipe-title":" material-name"));
+ if(reference){
+  label.href=reference.url;label.target="_blank";label.rel="noopener";
+  label.setAttribute("data-wowhead",reference.query);
+  label.setAttribute("data-wh-icon-size",large?"large":"medium");
+  if(kind==="item"&&/^Item #\d+$/.test(name))label.setAttribute("data-wh-rename-link","true");
+ }
+ wrap.append(label);
+ return {wrap,label};
+}
+function refreshWowhead(){
+ try{
+  if(typeof globalThis.WH?.Tooltips?.refreshLinks==="function")globalThis.WH.Tooltips.refreshLinks();
+  else if(typeof globalThis.$WowheadPower?.refreshLinks==="function")globalThis.$WowheadPower.refreshLinks();
+ }catch{} // A third-party service must never break the catalog.
+}
+$("wowhead-tooltips")?.addEventListener("load",refreshWowhead);
 function starKey(id){return data.character+"::"+id;}
 function isFav(r){return Object.hasOwn(favs,starKey(r.id))?favs[starKey(r.id)]===true:r.favorite===true;}
 function toggleFav(r){favs[starKey(r.id)]=!isFav(r);saveJSON(favKey,favs);render();}
@@ -131,24 +160,33 @@ function renderDetails(){
   empty.append(text("span","✧","empty-icon"),text("h2",failed?"Catalog unavailable":data.recipes.length?"Select a recipe":"No recipes published yet"));
   box.append(empty);return;
  }
- const top=text("div","","details-top"),info=text("div","");info.append(text("h2",r.name));
+ const top=text("div","","details-top");
+ const recipe=wowheadEntity("spell",r.id,r.name,r.category,true);
+
+ const info=text("h2","","recipe-heading");info.append(recipe.wrap);
  const star=button(isFav(r)?"★":"☆",()=>toggleFav(r),"fav-button");star.setAttribute("aria-label",isFav(r)?"Remove from favorites":"Add to favorites");
- star.setAttribute("aria-pressed",String(isFav(r)));top.append(tile(r.category,true),info,star);box.append(top);
+ star.setAttribute("aria-pressed",String(isFav(r)));top.append(info,star);box.append(top);
  if(r.description)box.append(text("p",r.description,"detail-description"));
  box.append(text("div","","detail-divider"));
  const mh=text("div","","detail-heading");mh.append(text("h3","Reagents"),text("small",qty===1?"Per craft":"For "+qty+" crafts"));box.append(mh);
- const materials=text("div","","materials");
+ const materials=text("div","","materials"),displayedMaterials=[];
  if(r.reagents===null)materials.append(text("p","Reagent information unavailable.","recipe-sub"));else if(!r.reagents.length)materials.append(text("p","No basic reagents listed.","recipe-sub"));
- else for(const m of r.reagents){const row=text("div","","material");const label=text("span",m.name,"label-text");if(m.alternatives?.length)label.append(text("small","Alternatives: "+m.alternatives.join(", "),"alt"));row.append(tile("material"),label,text("strong","×"+(m.quantity*qty)));materials.append(row);}
+ else for(const m of r.reagents){
+  const row=text("div","","material");
+  const {wrap,label}=wowheadEntity("item",m.id,m.name,"material");
+  const labelBlock=text("div","","material-label");labelBlock.append(wrap);
+  if(m.alternatives?.length)labelBlock.append(text("small","Alternatives: "+m.alternatives.join(", "),"alt"));
+  displayedMaterials.push({material:m,label});row.append(labelBlock,text("strong","×"+(m.quantity*qty)));materials.append(row);
+ }
  box.append(materials);
- if(/^\d+$/.test(r.id)){const link=text("a","View on Wowhead ↗","detail-link");link.target="_blank";link.rel="noopener";link.href="https://www.wowhead.com/forever/search?q="+encodeURIComponent(r.name);box.append(link);}
+
  const controls=text("div","","detail-controls"),qrow=text("div","","qty-row"),label=text("label","Crafts");label.htmlFor="craft-qty";
  const stepper=text("div","","stepper");const input=document.createElement("input");input.id="craft-qty";input.type="number";input.min=1;input.max=999;input.value=qty;
  input.addEventListener("change",()=>{qty=boundedQty(input.value);renderDetails();$("craft-qty")?.focus();});
  const minus=button("−",()=>{qty=boundedQty(qty-1);renderDetails();});minus.setAttribute("aria-label","Decrease number of crafts");
  const plus=button("+",()=>{qty=boundedQty(qty+1);renderDetails();});plus.setAttribute("aria-label","Increase number of crafts");stepper.append(minus,input,plus);qrow.append(label,stepper);
- const copyMats=button("Copy materials",()=>copyValue(r.reagents.map(m=>m.quantity*qty+" × "+m.name).join("\n")));copyMats.disabled=!r.reagents?.length;
- controls.append(qrow,copyMats);box.append(controls);
+ const copyMats=button("Copy materials",()=>copyValue(displayedMaterials.map(({material:m,label})=>m.quantity*qty+" × "+(label.textContent.trim()||m.name)).join("\n")));copyMats.disabled=!r.reagents?.length;
+ controls.append(qrow,copyMats);box.append(controls);refreshWowhead();
 }
 function render(){status();renderList();renderDetails();}
 $("favorites-filter").addEventListener("click",()=>{onlyFav=!onlyFav;collapsed.clear();render();});

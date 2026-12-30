@@ -5,14 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#181512">
   <title>Enchanting · Pepper Fran</title>
-  <link rel="stylesheet" href="style.css?v=3">
-  <script defer src="app.js?v=3"></script>
+  <link rel="stylesheet" href="style.css?v=4">
+  <script>const whTooltips = {colorLinks: false, iconSize: true, renameLinks: false};</script>
+  <script id="wowhead-tooltips" async src="https://wow.zamimg.com/js/tooltips.js"></script>
+  <script defer src="app.js?v=4"></script>
 </head>
 <body>
 <main class="profession-book" aria-label="Pepper Fran's enchanting profession">
   <header class="book-title">
-    <span class="book-mark" aria-hidden="true">✦</span>
-    <h1>Enchanting</h1>
+    <div class="profession-label wowhead-entity">
+      <span class="book-mark icon-fallback" aria-hidden="true">✦</span>
+      <h1><a class="wowhead-link" href="https://www.wowhead.com/forever/spell=7411" data-wowhead="spell=7411&amp;domain=forever" data-wh-icon-size="small" target="_blank" rel="noopener">Enchanting</a></h1>
+    </div>
     <span id="character" class="character">Pepper Fran</span>
   </header>
   <div class="skill-strip">
@@ -39,7 +43,7 @@
     </article>
   </section>
 </main>
-<footer>Unofficial WoW Forever recipe archive</footer>
+<footer>Unofficial WoW Forever recipe archive · Icons &amp; tooltips by <a href="https://www.wowhead.com/forever" target="_blank" rel="noopener">Wowhead</a></footer>
 <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

@@ -63,4 +63,4 @@ node --test tests/*.test.js
 - Community research on the Forever character endpoint: https://github.com/cageymage/fuzion/issues/101
 - Static API coverage: https://wowdb.dev/forever-api
 
-The app does not reproduce Blizzard's game UI assets, icons, or artwork. The design is independently drawn using CSS. World of Warcraft and related names belong to their respective owners; this is a fan-made, unaffiliated tool.
+The website's original layout is drawn with CSS. Item, profession and recipe icons and hover tooltips are displayed through [Wowhead’s official embed](https://www.wowhead.com/tooltips) using Forever item and spell IDs, rather than copying art or storing icon files. If the third-party service is unavailable, local symbolic placeholders and direct Wowhead links remain usable. World of Warcraft and related names belong to their respective owners; this is a fan-made, unaffiliated tool.
