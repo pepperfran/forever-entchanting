@@ -53,7 +53,7 @@ The script verifies the Enchanting profession, retrieves learned recipes, and at
 ```sh
 python3 -m http.server 8000
 # Open http://localhost:8000
-node --test tests/import.test.js
+node --test tests/*.test.js
 ```
 
 ### Data sources

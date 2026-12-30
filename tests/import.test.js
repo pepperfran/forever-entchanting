@@ -31,3 +31,32 @@ test("public JS does not read locally supplied snapshots or expose update handle
  assert.doesNotMatch(js,/storageKey|importSnapshot|openImport|URL\.createObjectURL|new Blob|import-submit/);
  assert.match(js,/normalizePublished\(await response\.json\(\)\)/);
 });
+
+test("groups recipe names by meaningful in-game category in first-seen order",()=>{
+ const {groupRecipes}=require("../app.js");
+ const recipes=[
+  {id:"1",name:"Test A",category:"Other",sourceCategory:"Reagents"},
+  {id:"2",name:"Enchant Bracer - Test A",category:"Bracer",sourceCategory:"Bracer Enchants"},
+  {id:"3",name:"Test B",category:"Other",sourceCategory:"Reagents"},
+  {id:"4",name:"Enchant Boots - Test",category:"Boots",sourceCategory:"Classic"}
+ ];
+ const groups=groupRecipes(recipes);
+ assert.deepEqual(groups.map(g=>g.label),["Reagents","Bracer Enchants","Boot Enchants"]);
+ assert.deepEqual(groups[0].recipes.map(r=>r.id),["1","3"]);
+});
+test("searches recipe names, materials and categories; favorites filter intersects search",()=>{
+ const {filterRecipes}=require("../app.js");
+ const recipes=[
+  {id:"1",name:"Enchant Bracer",category:"Bracer",reagents:[{name:"Dust"}]},
+  {id:"2",name:"Enchant Boots",category:"Boots",reagents:[{name:"Shard",alternatives:["Dust"]}]}
+ ];
+ const isFav=r=>r.id==="2";
+ assert.equal(filterRecipes(recipes,"dust",isFav,false).length,2);
+ assert.deepEqual(filterRecipes(recipes,"dust",isFav,true).map(r=>r.id),["2"]);
+ assert.deepEqual(filterRecipes(recipes,"bracer enchants",isFav,false).map(r=>r.id),["1"]);
+});
+test("minimal UI exposes only the profession title, skill and two recipe panes",()=>{
+ const html=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","index.html"),"utf8");
+ assert.doesNotMatch(html,/class="hero"|class="stats"|known-count|category-count|material-count|category-list/);
+ assert.match(html,/id="recipe-list"/);assert.match(html,/id="details"/);
+});

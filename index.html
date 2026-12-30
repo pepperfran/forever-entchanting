@@ -1,23 +1,45 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#161921"><title>Pepper Fran · Enchanting Grimoire</title>
-<link rel="stylesheet" href="style.css">
-<script defer src="app.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#181512">
+  <title>Enchanting · Pepper Fran</title>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script defer src="app.js?v=3"></script>
 </head>
 <body>
-<header class="topbar"><div class="brand"><div class="sigil" aria-hidden="true">✧</div><div><strong>Enchanting Grimoire</strong><small>FOREVER · RECIPE ARCHIVE</small></div></div><nav><a href="https://outof.games/realms/forever/character/eu/pepper-fran/" target="_blank" rel="noopener">Character profile ↗</a></nav></header>
-<main>
-<section class="hero"><div class="hero-content"><p class="eyebrow">PERSONAL PROFESSION LEDGER</p><h1 id="character">Pepper Fran</h1><p class="subtitle">Enchanting <span class="dot">•</span> <span id="region">Horde · EU Normal</span></p><div class="skill"><div class="skill-label"><span>Enchanting skill</span><strong id="skill-label">Not published yet</strong></div><div class="progress" role="progressbar" aria-label="Enchanting skill" aria-valuemin="0"><div id="skill-bar"></div></div></div></div><div class="rune" aria-hidden="true"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="crystal"></div><span class="spark s1">✧</span><span class="spark s2">✦</span><span class="spark s3">✧</span></div><aside class="snapshot"><span class="status-dot"></span><span id="status">No recipe snapshot yet</span><span id="updated">Awaiting update from Pepper Fran</span></aside></section>
-<div class="notice" id="notice" role="status"><div><strong id="notice-title">Recipes coming soon.</strong><p id="notice-text">Pepper Fran has not yet published an enchanting snapshot.</p></div></div>
-<section class="stats" aria-label="Recipe overview"><div><span>Learned recipes</span><strong id="known-count">—</strong></div><div><span>Categories</span><strong id="category-count">—</strong></div><div><span>Favorites</span><strong id="favorite-count">0</strong></div><div><span>Materials in archive</span><strong id="material-count">—</strong></div></section>
-<section class="workspace" aria-label="Enchanting recipes">
-<aside class="categories"><div class="panel-heading"><h2>Recipe categories</h2></div><div id="category-list"></div><div class="category-bottom"><p>Browse known enchants by equipment slot or recipe family.</p><button class="button secondary full" id="favorites-filter">☆ &nbsp; Favorites only</button></div></aside>
-<div class="recipes"><div class="panel-heading"><h2 id="list-title">All recipes</h2><span class="count" id="visible-count">0</span></div><div class="search-group"><label class="sr-only" for="search">Search recipes and materials</label><div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search enchants or materials…"></div><label class="sr-only" for="sort">Sort recipes</label><select id="sort"><option value="game">Game order</option><option value="name">Name A–Z</option><option value="category">Category</option></select></div><div id="recipe-list" role="list"></div></div>
-<article class="details" id="details"><div class="empty-detail"><div class="empty-icon">✧</div><h2>No recipe selected</h2><p>The recipe list will appear when Pepper Fran publishes it.</p></div></article>
-</section>
-<footer>Unofficial fan-made recipe archive for WoW Forever · Published by Pepper Fran.</footer>
+<main class="profession-book" aria-label="Pepper Fran's enchanting profession">
+  <header class="book-title">
+    <span class="book-mark" aria-hidden="true">✦</span>
+    <h1>Enchanting</h1>
+    <span id="character" class="character">Pepper Fran</span>
+  </header>
+  <div class="skill-strip">
+    <div class="progress" role="progressbar" aria-label="Enchanting skill" aria-valuemin="0">
+      <div id="skill-bar"></div><span id="skill-label">Skill not published</span>
+    </div>
+  </div>
+  <section class="workspace" aria-label="Enchanting recipes">
+    <aside class="recipes" aria-label="Known recipes">
+      <div class="search-group">
+        <label class="sr-only" for="search">Search recipes and materials</label>
+        <div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search…"></div>
+        <button type="button" class="filter-button" id="favorites-filter" aria-pressed="false" title="Show favorites" aria-label="Show favorites only">☆</button>
+      </div>
+      <div id="recipe-list" class="recipe-list" aria-label="Recipes grouped by category">
+        <p class="empty-list">Loading recipes…</p>
+      </div>
+    </aside>
+    <article id="details" class="details" aria-label="Recipe details">
+      <div class="empty-detail">
+        <span class="empty-icon" aria-hidden="true">✧</span>
+        <h2>Select a recipe</h2>
+      </div>
+    </article>
+  </section>
 </main>
+<footer>Unofficial WoW Forever recipe archive</footer>
 <div id="toast" role="status" aria-live="polite"></div>
-</body></html>
+</body>
+</html>

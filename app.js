@@ -52,71 +52,107 @@ function normalizePublished(input){
  const data=normalize(input);
  return {...data,character:base.character};
 }
-if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial};
+// Keep meaningful game categories, while falling back to the equipment slot for
+// summaries without an in-game category name (for example, Blizzard profiles).
+function recipeGroup(r){
+ const source=clean(r.sourceCategory);
+ const generic=/^(enchanting|enchantments?|enchant|unknown|other|classic|recipes?)$/i;
+ if(source&&!generic.test(source)&&source.toLowerCase()!==String(r.category).toLowerCase())return source;
+ const slot=clean(r.category)||"Other";
+ const labels={"Two-handed weapon":"Two-Handed Weapon Enchants",Weapon:"Weapon Enchants",Bracer:"Bracer Enchants",Cloak:"Cloak Enchants",Gloves:"Glove Enchants",Chest:"Chest Enchants",Boots:"Boot Enchants",Shield:"Shield Enchants",Shoulders:"Shoulder Enchants",Head:"Head Enchants",Legs:"Leg Enchants",Ring:"Ring Enchants",Waist:"Waist Enchants","Rods & tools":"Rods & Tools"};
+ return labels[slot]||slot;
+}
+function groupRecipes(recipes){
+ const groups=new Map();
+ for(const r of recipes){const label=recipeGroup(r);if(!groups.has(label))groups.set(label,[]);groups.get(label).push(r);}
+ return [...groups].map(([label,recipes])=>({label,recipes}));
+}
+function filterRecipes(recipes,query,isFavorite,onlyFavorite){
+ const q=String(query||"").trim().toLowerCase();
+ return recipes.filter(r=>(!onlyFavorite||isFavorite(r))&&(!q||[r.name,r.category,recipeGroup(r),r.description,...(r.reagents||[]).flatMap(x=>[x.name,...(x.alternatives||[])])].some(x=>String(x??"").toLowerCase().includes(q))));
+}
+if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial,recipeGroup,groupRecipes,filterRecipes};
 if(typeof document!=="undefined"){
-let data=base,failed=false,activeCat="All recipes",selected=null,qty=1,onlyFav=false,favs={};
+let data=base,failed=false,selected=null,qty=1,onlyFav=false,favs={};
+const collapsed=new Set();
 let toastTimer;
 function loadJSON(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch{return null;}}
 function saveJSON(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}}
-function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),3000);}
+function toast(message){$("toast").textContent=message;$("toast").classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2500);}
 function text(tag,value,className){const el=document.createElement(tag);el.textContent=value??"";if(className)el.className=className;return el;}
-function button(value,handler,className="button secondary"){const el=text("button",value,className);el.type="button";el.addEventListener("click",handler);return el;}
-function glyph(category){if(/weapon|shield|rod/i.test(category))return ["✦","weapon"];if(/cloak|chest|bracer|glove|boot|head|leg|shoulder|waist/i.test(category))return ["✧","cloth"];return ["◇","arcane"];}
+function button(value,handler,className="button"){const el=text("button",value,className);el.type="button";el.addEventListener("click",handler);return el;}
+function glyph(category){if(category==="material")return ["◇","material"];if(/weapon|shield|rod/i.test(category))return ["✦","weapon"];if(/cloak|chest|bracer|glove|boot|head|leg|shoulder|waist/i.test(category))return ["✧","cloth"];return ["◇","arcane"];}
 function tile(category,large=false){const [g,s]=glyph(category);const el=text("span",g,"tile"+(large?" large":""));el.dataset.style=s;el.setAttribute("aria-hidden","true");return el;}
-function activeData(){return data;}
-function starKey(id){return activeData().character+"::"+id;}
+function starKey(id){return data.character+"::"+id;}
 function isFav(r){return Object.hasOwn(favs,starKey(r.id))?favs[starKey(r.id)]===true:r.favorite===true;}
 function toggleFav(r){favs[starKey(r.id)]=!isFav(r);saveJSON(favKey,favs);render();}
-function getCategories(d){const m=new Map();for(const r of d.recipes)m.set(r.category,(m.get(r.category)||0)+1);return [...m].sort((a,b)=>a[0].localeCompare(b[0]));}
-function status(){const d=activeData(),n=d.recipes.length;
- $("character").textContent=d.character;
- $("region").textContent=[d.faction,d.region+(d.gameType?" "+d.gameType:"")].filter(Boolean).join(" · ");
- $("status").textContent=failed?"Catalog unavailable":n?"Recipe snapshot · "+d.source:"No recipe snapshot yet";
- $("updated").textContent=d.exportedAt?"Exported "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(d.exportedAt)):failed?"Please try again later":"Awaiting update from Pepper Fran";
- $("skill-label").textContent=d.skill===null?"Not published yet":d.skill+" / "+(d.maxSkill??"?");
- const p=d.maxSkill>0&&d.skill!==null?Math.min(100,d.skill/d.maxSkill*100):0;
- $("skill-bar").style.width=p+"%";const bar=$("skill-bar").parentElement;bar.setAttribute("aria-valuemax",d.maxSkill||100);bar.setAttribute("aria-valuenow",d.skill||0);
- $("known-count").textContent=n||"—";
- $("category-count").textContent=n?getCategories(d).length:"—";
- $("favorite-count").textContent=d.recipes.filter(isFav).length;
- $("material-count").textContent=n?new Set(d.recipes.flatMap(r=>(r.reagents||[]).map(x=>x.id||x.name))).size:"—";
- $("notice").hidden=!!n&&!failed;
- $("notice-title").textContent=failed?"Recipe catalog temporarily unavailable.":"Recipes coming soon.";
- $("notice-text").textContent=failed?"The published recipe snapshot could not be loaded. Please try again later.":"Pepper Fran has not yet published an enchanting snapshot.";
+function status(){
+ $("character").textContent=data.character;
+ $("skill-label").textContent=data.skill===null?"Skill not published":data.skill+" / "+(data.maxSkill??"?");
+ const p=data.maxSkill>0&&data.skill!==null?Math.min(100,data.skill/data.maxSkill*100):0;
+ $("skill-bar").style.width=p+"%";const bar=$("skill-bar").parentElement;bar.setAttribute("aria-valuemax",data.maxSkill||100);bar.setAttribute("aria-valuenow",data.skill||0);
+ const fav=$("favorites-filter");fav.textContent=onlyFav?"★":"☆";fav.title=onlyFav?"Show all recipes":"Show favorites only";fav.setAttribute("aria-label",fav.title);fav.setAttribute("aria-pressed",String(onlyFav));
 }
-function renderCategories(){const d=activeData();const cats=[["All recipes",d.recipes.length],...getCategories(d)];if(!cats.some(([n])=>n===activeCat))activeCat="All recipes";
- $("category-list").replaceChildren(...cats.map(([n,count])=>{const b=button("",()=>{activeCat=n;selected=null;qty=1;render();},"category"+(n===activeCat?" selected":""));b.setAttribute("aria-pressed",String(n===activeCat));b.append(text("span",n==="All recipes"?"✧":glyph(n)[0]),text("span",n),text("span",String(count)));return b;}));
- $("favorites-filter").textContent=onlyFav?"★ Favorites only · on":"☆ Favorites only";$("favorites-filter").setAttribute("aria-pressed",String(onlyFav));
+function filtered(){return filterRecipes(data.recipes,$("search").value,isFav,onlyFav);}
+function selectRecipe(r){
+ selected=r.id;qty=1;
+ for(const el of $("recipe-list").querySelectorAll(".recipe")){const active=el.dataset.recipeId===selected;el.classList.toggle("active",active);el.setAttribute("aria-pressed",String(active));}
+ renderDetails();
+ if(matchMedia("(max-width:680px)").matches)$("details").scrollIntoView({block:"start",behavior:"smooth"});
 }
-function filtered(){const q=$("search").value.trim().toLowerCase(),sort=$("sort").value;let rs=activeData().recipes.filter(r=>(activeCat==="All recipes"||r.category===activeCat)&&(!onlyFav||isFav(r))&&(!q||[r.name,r.category,r.sourceCategory,r.description,...(r.reagents||[]).flatMap(x=>[x.name,...(x.alternatives||[])])].some(x=>String(x??"").toLowerCase().includes(q))));
- if(sort==="name")rs.sort((a,b)=>a.name.localeCompare(b.name));else if(sort==="category")rs.sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));return rs;}
-function renderList(){const rs=filtered();if(!rs.some(r=>r.id===selected)){selected=rs[0]?.id??null;qty=1;}
- $("list-title").textContent=onlyFav?"Favorites":activeCat;
- $("visible-count").textContent=rs.length+" shown";
- $("recipe-list").replaceChildren();
- if(!rs.length){$("recipe-list").append(text("p",activeData().recipes.length?"No recipes match these filters.":failed?"Could not load published recipes.":"No recipes published yet.","empty-list"));return;}
- for(const r of rs){const row=document.createElement("div");row.setAttribute("role","listitem");const b=button("",()=>{selected=r.id;qty=1;renderList();renderDetails();if(matchMedia("(max-width:560px)").matches)$("details").scrollIntoView({block:"start",behavior:"smooth"});},"recipe"+(r.id===selected?" active":""));b.setAttribute("aria-pressed",String(r.id===selected));const area=text("span","","text-area");area.append(text("span",r.name,"recipe-name"),text("span",r.category+(r.reagents!==null?" · "+r.reagents.length+" material"+(r.reagents.length===1?"":"s"):" · Materials unavailable"),"recipe-sub"));b.append(tile(r.category),area,text("span",isFav(r)?"★":"", "favorite-mark"));row.append(b);$("recipe-list").append(row);}
+function renderList(){
+ const rs=filtered();if(!rs.some(r=>r.id===selected)){selected=rs[0]?.id??null;qty=1;}
+ const list=$("recipe-list");list.replaceChildren();
+ if(!rs.length){list.append(text("p",failed?"Could not load recipes.":data.recipes.length?(onlyFav?"No matching favorites.":"No matching recipes."):"No recipes published yet.","empty-list"));return;}
+ groupRecipes(rs).forEach(({label,recipes},i)=>{
+  const group=text("section","","recipe-group");
+  const items=text("div","","group-items");items.id="recipe-group-"+i;items.setAttribute("role","list");
+  const arrow=text("span",collapsed.has(label)?"+":"−","chevron");arrow.setAttribute("aria-hidden","true");
+  const header=button("",()=>{
+   if(collapsed.has(label))collapsed.delete(label);else collapsed.add(label);
+   const expanded=!collapsed.has(label);items.hidden=!expanded;header.setAttribute("aria-expanded",String(expanded));arrow.textContent=expanded?"−":"+";
+  },"group-header");
+  header.append(text("span",label),arrow);header.setAttribute("aria-expanded",String(!collapsed.has(label)));header.setAttribute("aria-controls",items.id);items.hidden=collapsed.has(label);
+  for(const r of recipes){
+   const row=document.createElement("div");row.setAttribute("role","listitem");
+   const b=button("",()=>selectRecipe(r),"recipe"+(r.id===selected?" active":""));b.dataset.recipeId=r.id;b.setAttribute("aria-pressed",String(r.id===selected));
+   const star=text("span",isFav(r)?"★":"","favorite-mark");star.setAttribute("aria-hidden","true");
+   b.append(text("span",r.name,"recipe-name"),star);row.append(b);items.append(row);
+  }
+  group.append(header,items);list.append(group);
+ });
 }
 const boundedQty=v=>Math.max(1,Math.min(999,Math.round(Number(v)||1)));
-async function copyValue(v){try{await navigator.clipboard.writeText(v);toast("Copied to clipboard.");}catch{const t=document.createElement("textarea");t.value=v;document.body.append(t);t.select();try{if(!document.execCommand("copy"))throw Error();toast("Copied to clipboard.");}catch{toast("Copy failed. Please select the text manually.");}t.remove();}}
-function renderDetails(){const d=activeData(),r=d.recipes.find(x=>x.id===selected);const box=$("details");box.replaceChildren();
- if(!r){const empty=text("div","","empty-detail");empty.append(text("div","✧","empty-icon"),text("h2","No recipe selected"),text("p",d.recipes.length?"Choose a recipe from the list.":failed?"Please try again later.":"The recipe list will appear when Pepper Fran publishes it."));box.append(empty);return;}
- const top=text("div","","details-top"),info=text("div","");const badge=text("span","LEARNED","badge");info.append(badge,text("h2",r.name),text("small",r.category,"recipe-sub"));
- const star=button(isFav(r)?"★":"☆",()=>toggleFav(r),"fav-button");star.setAttribute("aria-label",isFav(r)?"Remove from favorites":"Add to favorites");top.append(tile(r.category,true),info,star);box.append(top,text("p",r.description||"Recipe details from the published snapshot.","detail-description"),text("div","","detail-divider"));
- const mh=text("div","","detail-heading");mh.append(text("h3","Required materials"),text("small","Per "+qty+" craft"+(qty===1?"":"s")));box.append(mh);
+async function copyValue(v){try{await navigator.clipboard.writeText(v);toast("Copied to clipboard.");}catch{const t=document.createElement("textarea");t.value=v;document.body.append(t);t.select();try{if(!document.execCommand("copy"))throw Error();toast("Copied to clipboard.");}catch{toast("Copy failed.");}t.remove();}}
+function renderDetails(){
+ const r=data.recipes.find(x=>x.id===selected),box=$("details");box.replaceChildren();
+ if(!r){
+  const empty=text("div","","empty-detail");
+  empty.append(text("span","✧","empty-icon"),text("h2",failed?"Catalog unavailable":data.recipes.length?"Select a recipe":"No recipes published yet"));
+  box.append(empty);return;
+ }
+ const top=text("div","","details-top"),info=text("div","");info.append(text("h2",r.name));
+ const star=button(isFav(r)?"★":"☆",()=>toggleFav(r),"fav-button");star.setAttribute("aria-label",isFav(r)?"Remove from favorites":"Add to favorites");
+ star.setAttribute("aria-pressed",String(isFav(r)));top.append(tile(r.category,true),info,star);box.append(top);
+ if(r.description)box.append(text("p",r.description,"detail-description"));
+ box.append(text("div","","detail-divider"));
+ const mh=text("div","","detail-heading");mh.append(text("h3","Reagents"),text("small",qty===1?"Per craft":"For "+qty+" crafts"));box.append(mh);
  const materials=text("div","","materials");
- if(r.reagents===null)materials.append(text("p","Reagent information is not available in the published snapshot.","recipe-sub"));else if(!r.reagents.length)materials.append(text("p","No basic reagents listed in the snapshot.","recipe-sub"));
+ if(r.reagents===null)materials.append(text("p","Reagent information unavailable.","recipe-sub"));else if(!r.reagents.length)materials.append(text("p","No basic reagents listed.","recipe-sub"));
  else for(const m of r.reagents){const row=text("div","","material");const label=text("span",m.name,"label-text");if(m.alternatives?.length)label.append(text("small","Alternatives: "+m.alternatives.join(", "),"alt"));row.append(tile("material"),label,text("strong","×"+(m.quantity*qty)));materials.append(row);}
  box.append(materials);
- const qrow=text("div","","qty-row");const label=text("label","Number of crafts");label.htmlFor="craft-qty";const stepper=text("div","","stepper");const input=document.createElement("input");input.id="craft-qty";input.type="number";input.min=1;input.max=999;input.value=qty;input.addEventListener("change",()=>{qty=boundedQty(input.value);renderDetails();$("craft-qty")?.focus();});const minus=button("−",()=>{qty=boundedQty(qty-1);renderDetails();});minus.setAttribute("aria-label","Decrease number of crafts");const plus=button("+",()=>{qty=boundedQty(qty+1);renderDetails();});plus.setAttribute("aria-label","Increase number of crafts");stepper.append(minus,input,plus);qrow.append(label,stepper);box.append(qrow);
- const actions=text("div","","detail-actions");const copyMats=button("Copy materials",()=>copyValue(r.reagents.map(m=>m.quantity*qty+" × "+m.name).join("\n")),"button");copyMats.disabled=!r.reagents?.length;
- actions.append(copyMats,button("Copy recipe name",()=>copyValue(r.name)));box.append(actions);
- if(/^\d+$/.test(r.id)){const link=text("a","Look up on Wowhead ↗","detail-link");link.target="_blank";link.rel="noopener";link.href="https://www.wowhead.com/forever/search?q="+encodeURIComponent(r.name);box.append(link);}
+ if(/^\d+$/.test(r.id)){const link=text("a","View on Wowhead ↗","detail-link");link.target="_blank";link.rel="noopener";link.href="https://www.wowhead.com/forever/search?q="+encodeURIComponent(r.name);box.append(link);}
+ const controls=text("div","","detail-controls"),qrow=text("div","","qty-row"),label=text("label","Crafts");label.htmlFor="craft-qty";
+ const stepper=text("div","","stepper");const input=document.createElement("input");input.id="craft-qty";input.type="number";input.min=1;input.max=999;input.value=qty;
+ input.addEventListener("change",()=>{qty=boundedQty(input.value);renderDetails();$("craft-qty")?.focus();});
+ const minus=button("−",()=>{qty=boundedQty(qty-1);renderDetails();});minus.setAttribute("aria-label","Decrease number of crafts");
+ const plus=button("+",()=>{qty=boundedQty(qty+1);renderDetails();});plus.setAttribute("aria-label","Increase number of crafts");stepper.append(minus,input,plus);qrow.append(label,stepper);
+ const copyMats=button("Copy materials",()=>copyValue(r.reagents.map(m=>m.quantity*qty+" × "+m.name).join("\n")));copyMats.disabled=!r.reagents?.length;
+ controls.append(qrow,copyMats);box.append(controls);
 }
-function render(){status();renderCategories();renderList();renderDetails();}
-$("favorites-filter").addEventListener("click",()=>{onlyFav=!onlyFav;selected=null;qty=1;render();});
-$("search").addEventListener("input",()=>{renderList();renderDetails();});
-$("sort").addEventListener("change",()=>{renderList();renderDetails();});
+function render(){status();renderList();renderDetails();}
+$("favorites-filter").addEventListener("click",()=>{onlyFav=!onlyFav;collapsed.clear();render();});
+$("search").addEventListener("input",()=>{collapsed.clear();renderList();renderDetails();});
 async function init(){
  favs=Object.assign(Object.create(null),loadJSON(favKey)||{});
  // Deliberately ignore any old imported local snapshot; only visitor favorites are local.
