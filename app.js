@@ -1,15 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const base={schema:1,character:"Pepper Fran",region:"EU",faction:"Horde",gameType:"Normal",profession:"Enchanting",source:"awaiting export",exportedAt:null,skill:null,maxSkill:null,recipes:[]};
-const storageKey="forever-enchanting-v1",favKey="forever-enchanting-favorites-v1";
-const sample={...base,character:"Example grimoire",source:"sample",skill:250,maxSkill:300,recipes:[
-{id:"demo-1",name:"Enchant Weapon — Emberlight",category:"Weapon",description:"Illustrative enchant. This is sample data, not a real learned recipe.",reagents:[{name:"Ember dust",quantity:6},{name:"Azure essence",quantity:2},{name:"Radiant shard",quantity:1}]},
-{id:"demo-2",name:"Enchant Bracer — Steadfastness",category:"Bracer",description:"An example defensive enchant for the detail browser.",reagents:[{name:"Ember dust",quantity:4},{name:"Radiant shard",quantity:1}]},
-{id:"demo-3",name:"Enchant Cloak — Windward",category:"Cloak",description:"An example cloak enchant for browsing and material calculations.",reagents:[{name:"Azure essence",quantity:3}]},
-{id:"demo-4",name:"Enchant Gloves — Spellweave",category:"Gloves",description:"An example glove enchant.",reagents:[{name:"Radiant shard",quantity:2},{name:"Ember dust",quantity:5}]},
-{id:"demo-5",name:"Enchant Chest — Guardian",category:"Chest",description:"An example chest enchant.",reagents:[{name:"Azure essence",quantity:2},{name:"Ember dust",quantity:3}]},
-{id:"demo-6",name:"Runed Crystal Rod",category:"Rods & tools",description:"An example recipe for a profession tool.",reagents:[{name:"Crystal rod",quantity:1},{name:"Radiant shard",quantity:2}]}
-]};
+const favKey="forever-enchanting-favorites-v1";
 const nameOf=v=>typeof v==="string"?v:typeof v?.en_US==="string"?v.en_US:typeof v?.en_GB==="string"?v.en_GB:(v&&typeof v==="object"?Object.values(v).find(x=>typeof x==="string")||"":"");
 const clean=v=>nameOf(v).replace(/\|c[0-9a-f]{8}|\|r/gi,"").replace(/\|H[^|]*\|h([^|]*)\|h/g,"$1").replace(/\|T[^|]*\|t/g,"").trim().slice(0,2000);
 const asCount=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))&&Number(v)>=0?Math.trunc(Number(v)):null;
@@ -52,9 +44,17 @@ function normalize(input){if(!input||typeof input!=="object"||Array.isArray(inpu
  const exportedAt=typeof input.exportedAt==="string"&&Number.isFinite(Date.parse(input.exportedAt))?new Date(input.exportedAt).toISOString():null;
  return {schema:1,character:clean(input.character)||base.character,region:clean(input.region)||"EU",faction:clean(input.faction)||(sameCharacter?base.faction:""),gameType:clean(input.gameType)||(sameCharacter?base.gameType:""),profession:"Enchanting",source:clean(input.source)||"Addon export",exportedAt,skill,maxSkill,recipes};
 }
-if(typeof module!=="undefined")module.exports={normalize,slotFor,fromBlizzard,normalizeMaterial};
+// The public catalog only accepts the current Pepper Fran snapshot from the repository.
+function normalizePublished(input){
+ const identity=clean(input?.character?.name??input?.character);
+ if(identity.toLowerCase()!==base.character.toLowerCase())throw new Error("The published snapshot must belong to Pepper Fran.");
+ if(clean(input?.source).toLowerCase()==="sample")throw new Error("Sample recipes cannot be published.");
+ const data=normalize(input);
+ return {...data,character:base.character};
+}
+if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial};
 if(typeof document!=="undefined"){
-let published=base,data=base,preview=false,activeCat="All recipes",selected=null,qty=1,onlyFav=false,favs={};
+let data=base,failed=false,activeCat="All recipes",selected=null,qty=1,onlyFav=false,favs={};
 let toastTimer;
 function loadJSON(k){try{return JSON.parse(localStorage.getItem(k)||"null")}catch{return null;}}
 function saveJSON(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true;}catch{return false;}}
@@ -63,7 +63,7 @@ function text(tag,value,className){const el=document.createElement(tag);el.textC
 function button(value,handler,className="button secondary"){const el=text("button",value,className);el.type="button";el.addEventListener("click",handler);return el;}
 function glyph(category){if(/weapon|shield|rod/i.test(category))return ["✦","weapon"];if(/cloak|chest|bracer|glove|boot|head|leg|shoulder|waist/i.test(category))return ["✧","cloth"];return ["◇","arcane"];}
 function tile(category,large=false){const [g,s]=glyph(category);const el=text("span",g,"tile"+(large?" large":""));el.dataset.style=s;el.setAttribute("aria-hidden","true");return el;}
-function activeData(){return preview?sample:data;}
+function activeData(){return data;}
 function starKey(id){return activeData().character+"::"+id;}
 function isFav(r){return Object.hasOwn(favs,starKey(r.id))?favs[starKey(r.id)]===true:r.favorite===true;}
 function toggleFav(r){favs[starKey(r.id)]=!isFav(r);saveJSON(favKey,favs);render();}
@@ -71,20 +71,18 @@ function getCategories(d){const m=new Map();for(const r of d.recipes)m.set(r.cat
 function status(){const d=activeData(),n=d.recipes.length;
  $("character").textContent=d.character;
  $("region").textContent=[d.faction,d.region+(d.gameType?" "+d.gameType:"")].filter(Boolean).join(" · ");
- $("status").textContent=preview?"Sample data · not your character":n?"Recipe snapshot · "+d.source:"No recipe snapshot yet";
- $("updated").textContent=d.exportedAt?"Exported "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(d.exportedAt)):preview?"Illustrative recipes only":"Import an export to begin";
- $("skill-label").textContent=d.skill===null?"Awaiting export":d.skill+" / "+(d.maxSkill??"?");
+ $("status").textContent=failed?"Catalog unavailable":n?"Recipe snapshot · "+d.source:"No recipe snapshot yet";
+ $("updated").textContent=d.exportedAt?"Exported "+new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"short"}).format(new Date(d.exportedAt)):failed?"Please try again later":"Awaiting update from Pepper Fran";
+ $("skill-label").textContent=d.skill===null?"Not published yet":d.skill+" / "+(d.maxSkill??"?");
  const p=d.maxSkill>0&&d.skill!==null?Math.min(100,d.skill/d.maxSkill*100):0;
  $("skill-bar").style.width=p+"%";const bar=$("skill-bar").parentElement;bar.setAttribute("aria-valuemax",d.maxSkill||100);bar.setAttribute("aria-valuenow",d.skill||0);
- $("known-count").textContent=n|| (preview?"0":"—");
+ $("known-count").textContent=n||"—";
  $("category-count").textContent=n?getCategories(d).length:"—";
  $("favorite-count").textContent=d.recipes.filter(isFav).length;
  $("material-count").textContent=n?new Set(d.recipes.flatMap(r=>(r.reagents||[]).map(x=>x.id||x.name))).size:"—";
- $("export").disabled=preview||!data.recipes.length;
- $("notice").hidden=!!n&&!preview;
- $("notice-title").textContent=preview?"Sample grimoire — these are not Pepper Fran's recipes.":"Your grimoire awaits its first export.";
- $("notice-text").textContent=preview?"Test the search, slot filters, favorites and material calculator before importing your actual learned recipes.":"Open Enchanting in WoW Forever and run /enchant-export, then paste the copied JSON here.";
- $("preview-toggle").textContent=preview?"Back to my grimoire":"Explore sample recipes";
+ $("notice").hidden=!!n&&!failed;
+ $("notice-title").textContent=failed?"Recipe catalog temporarily unavailable.":"Recipes coming soon.";
+ $("notice-text").textContent=failed?"The published recipe snapshot could not be loaded. Please try again later.":"Pepper Fran has not yet published an enchanting snapshot.";
 }
 function renderCategories(){const d=activeData();const cats=[["All recipes",d.recipes.length],...getCategories(d)];if(!cats.some(([n])=>n===activeCat))activeCat="All recipes";
  $("category-list").replaceChildren(...cats.map(([n,count])=>{const b=button("",()=>{activeCat=n;selected=null;qty=1;render();},"category"+(n===activeCat?" selected":""));b.setAttribute("aria-pressed",String(n===activeCat));b.append(text("span",n==="All recipes"?"✧":glyph(n)[0]),text("span",n),text("span",String(count)));return b;}));
@@ -96,38 +94,38 @@ function renderList(){const rs=filtered();if(!rs.some(r=>r.id===selected)){selec
  $("list-title").textContent=onlyFav?"Favorites":activeCat;
  $("visible-count").textContent=rs.length+" shown";
  $("recipe-list").replaceChildren();
- if(!rs.length){$("recipe-list").append(text("p",activeData().recipes.length?"No recipes match these filters.":"No recipes imported yet.","empty-list"));return;}
+ if(!rs.length){$("recipe-list").append(text("p",activeData().recipes.length?"No recipes match these filters.":failed?"Could not load published recipes.":"No recipes published yet.","empty-list"));return;}
  for(const r of rs){const row=document.createElement("div");row.setAttribute("role","listitem");const b=button("",()=>{selected=r.id;qty=1;renderList();renderDetails();if(matchMedia("(max-width:560px)").matches)$("details").scrollIntoView({block:"start",behavior:"smooth"});},"recipe"+(r.id===selected?" active":""));b.setAttribute("aria-pressed",String(r.id===selected));const area=text("span","","text-area");area.append(text("span",r.name,"recipe-name"),text("span",r.category+(r.reagents!==null?" · "+r.reagents.length+" material"+(r.reagents.length===1?"":"s"):" · Materials unavailable"),"recipe-sub"));b.append(tile(r.category),area,text("span",isFav(r)?"★":"", "favorite-mark"));row.append(b);$("recipe-list").append(row);}
 }
 const boundedQty=v=>Math.max(1,Math.min(999,Math.round(Number(v)||1)));
 async function copyValue(v){try{await navigator.clipboard.writeText(v);toast("Copied to clipboard.");}catch{const t=document.createElement("textarea");t.value=v;document.body.append(t);t.select();try{if(!document.execCommand("copy"))throw Error();toast("Copied to clipboard.");}catch{toast("Copy failed. Please select the text manually.");}t.remove();}}
 function renderDetails(){const d=activeData(),r=d.recipes.find(x=>x.id===selected);const box=$("details");box.replaceChildren();
- if(!r){const empty=text("div","","empty-detail");empty.append(text("div","✧","empty-icon"),text("h2","No recipe selected"),text("p",d.recipes.length?"Choose a recipe from the list.":"Import your recipes or explore the sample grimoire."),button("Import recipes",openImport,"button"));box.append(empty);return;}
- const top=text("div","","details-top"),info=text("div","");const badge=text("span",preview?"EXAMPLE":"LEARNED","badge"+(preview?" preview":""));info.append(badge,text("h2",r.name),text("small",r.category,"recipe-sub"));
- const star=button(isFav(r)?"★":"☆",()=>toggleFav(r),"fav-button");star.setAttribute("aria-label",isFav(r)?"Remove from favorites":"Add to favorites");top.append(tile(r.category,true),info,star);box.append(top,text("p",r.description||"Recipe details from the imported snapshot.","detail-description"),text("div","","detail-divider"));
+ if(!r){const empty=text("div","","empty-detail");empty.append(text("div","✧","empty-icon"),text("h2","No recipe selected"),text("p",d.recipes.length?"Choose a recipe from the list.":failed?"Please try again later.":"The recipe list will appear when Pepper Fran publishes it."));box.append(empty);return;}
+ const top=text("div","","details-top"),info=text("div","");const badge=text("span","LEARNED","badge");info.append(badge,text("h2",r.name),text("small",r.category,"recipe-sub"));
+ const star=button(isFav(r)?"★":"☆",()=>toggleFav(r),"fav-button");star.setAttribute("aria-label",isFav(r)?"Remove from favorites":"Add to favorites");top.append(tile(r.category,true),info,star);box.append(top,text("p",r.description||"Recipe details from the published snapshot.","detail-description"),text("div","","detail-divider"));
  const mh=text("div","","detail-heading");mh.append(text("h3","Required materials"),text("small","Per "+qty+" craft"+(qty===1?"":"s")));box.append(mh);
  const materials=text("div","","materials");
- if(r.reagents===null)materials.append(text("p","Reagent information is not present in this export. Use the in-game addon for detailed materials.","recipe-sub"));else if(!r.reagents.length)materials.append(text("p","No basic reagents listed in the snapshot.","recipe-sub"));
+ if(r.reagents===null)materials.append(text("p","Reagent information is not available in the published snapshot.","recipe-sub"));else if(!r.reagents.length)materials.append(text("p","No basic reagents listed in the snapshot.","recipe-sub"));
  else for(const m of r.reagents){const row=text("div","","material");const label=text("span",m.name,"label-text");if(m.alternatives?.length)label.append(text("small","Alternatives: "+m.alternatives.join(", "),"alt"));row.append(tile("material"),label,text("strong","×"+(m.quantity*qty)));materials.append(row);}
  box.append(materials);
  const qrow=text("div","","qty-row");const label=text("label","Number of crafts");label.htmlFor="craft-qty";const stepper=text("div","","stepper");const input=document.createElement("input");input.id="craft-qty";input.type="number";input.min=1;input.max=999;input.value=qty;input.addEventListener("change",()=>{qty=boundedQty(input.value);renderDetails();$("craft-qty")?.focus();});const minus=button("−",()=>{qty=boundedQty(qty-1);renderDetails();});minus.setAttribute("aria-label","Decrease number of crafts");const plus=button("+",()=>{qty=boundedQty(qty+1);renderDetails();});plus.setAttribute("aria-label","Increase number of crafts");stepper.append(minus,input,plus);qrow.append(label,stepper);box.append(qrow);
  const actions=text("div","","detail-actions");const copyMats=button("Copy materials",()=>copyValue(r.reagents.map(m=>m.quantity*qty+" × "+m.name).join("\n")),"button");copyMats.disabled=!r.reagents?.length;
  actions.append(copyMats,button("Copy recipe name",()=>copyValue(r.name)));box.append(actions);
- if(!preview&&/^\d+$/.test(r.id)){const link=text("a","Look up on Wowhead ↗","detail-link");link.target="_blank";link.rel="noopener";link.href="https://www.wowhead.com/forever/search?q="+encodeURIComponent(r.name);box.append(link);}
+ if(/^\d+$/.test(r.id)){const link=text("a","Look up on Wowhead ↗","detail-link");link.target="_blank";link.rel="noopener";link.href="https://www.wowhead.com/forever/search?q="+encodeURIComponent(r.name);box.append(link);}
 }
 function render(){status();renderCategories();renderList();renderDetails();}
-function resetFilters(){activeCat="All recipes";selected=null;qty=1;onlyFav=false;$("search").value="";$("sort").value="game";}
-function openImport(){$("import-error").textContent="";$("import-dialog").showModal();$("import-text").focus();}
-function importSnapshot(raw){const parsed=normalize(JSON.parse(raw));if(parsed.source==="sample")throw Error("Sample data cannot be imported as a real character snapshot.");if(!parsed.recipes.length)throw Error("The snapshot contains no learned recipes. Open your own Enchanting window and export again.");data=parsed;preview=false;resetFilters();const saved=saveJSON(storageKey,data);$("import-dialog").close();$("import-text").value="";render();toast(saved?"Imported "+data.recipes.length+" learned recipes.":"Imported for this session; browser storage is unavailable.");}
-$("import-open").addEventListener("click",openImport);
-$("preview-toggle").addEventListener("click",()=>{preview=!preview;resetFilters();render();});
 $("favorites-filter").addEventListener("click",()=>{onlyFav=!onlyFav;selected=null;qty=1;render();});
 $("search").addEventListener("input",()=>{renderList();renderDetails();});
 $("sort").addEventListener("change",()=>{renderList();renderDetails();});
-$("file").addEventListener("change",async e=>{const file=e.target.files[0];if(!file)return;if(file.size>5*1024*1024){$("import-error").textContent="Choose a JSON file smaller than 5 MB.";return;}try{$("import-text").value=await file.text();$("import-error").textContent="";}catch{$("import-error").textContent="Unable to read that file.";}e.target.value="";});
-$("import-submit").addEventListener("click",()=>{try{importSnapshot($("import-text").value)}catch(e){$("import-error").textContent=e instanceof SyntaxError?"Invalid JSON. Copy the complete exporter text, including the opening and closing braces.":e.message;}});
-$("clear-local").addEventListener("click",()=>{try{localStorage.removeItem(storageKey);}catch{}data=published;preview=false;resetFilters();$("import-dialog").close();render();toast("Restored published snapshot.");});
-$("export").addEventListener("click",()=>{if(preview||!data.recipes.length)return;const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+"\n"],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download="character.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);toast("Snapshot downloaded. Commit it to data/character.json to publish.");});
-async function init(){favs=Object.assign(Object.create(null),loadJSON(favKey)||{});const local=loadJSON(storageKey);try{const response=await fetch("./data/character.json",{cache:"no-cache"});if(response.ok)published=normalize(await response.json());}catch{}data=published;if(local){try{const candidate=normalize(local);if(candidate.recipes.length){const localTime=Date.parse(candidate.exportedAt||0),pubTime=Date.parse(published.exportedAt||0);if(!published.recipes.length||localTime>=pubTime)data=candidate;}}catch{}}render();}
+async function init(){
+ favs=Object.assign(Object.create(null),loadJSON(favKey)||{});
+ // Deliberately ignore any old imported local snapshot; only visitor favorites are local.
+ try{
+  const response=await fetch("./data/character.json",{cache:"no-cache"});
+  if(!response.ok)throw new Error("Snapshot unavailable");
+  data=normalizePublished(await response.json());
+ }catch{failed=true;}
+ render();
+}
 init();
 }

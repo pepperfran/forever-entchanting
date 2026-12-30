@@ -3,6 +3,6 @@
 ## Title: Forever Enchant Export
 ## Notes: Export all learned Enchanting recipes and their materials as JSON.
 ## Author: Michael
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: ForeverEnchantExportDB
 ForeverEnchantExport.lua

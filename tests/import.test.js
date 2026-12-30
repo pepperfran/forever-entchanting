@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {normalize,slotFor}=require("../app.js");
+const {normalize,normalizePublished,slotFor}=require("../app.js");
 
 test("addon JSON preserves learned recipes, IDs, material quantities and UTF-8",()=>{
  const data=normalize({schema:1,profession:"Enchanting",character:"Pepper Fran",region:"EU",skill:300,maxSkill:300,recipes:[{id:12,name:"Enchant Bracer – Schutz",category:"Other",reagents:[{id:13,name:"Dust",quantity:5}]},{id:12,name:"duplicate"},{id:4,name:"unlearned",learned:false}]});
@@ -14,3 +14,20 @@ test("reject non-Enchanting import",()=>assert.throws(()=>normalize({schema:1,pr
 test("preserve unknown reagents instead of claiming zero",()=>assert.equal(normalize({schema:1,profession:"Enchanting",recipes:[{id:4,name:"Rod"}]}).recipes[0].reagents,null));
 test("equipment-slot extraction",()=>assert.equal(slotFor("Enchant 2H Weapon - Example","Enchanting"),"Two-handed weapon"));
 test("missing and duplicate data handling",()=>assert.throws(()=>normalize({schema:1,profession:"Enchanting",recipes:[{}]})));
+
+test("public catalog only accepts Pepper Fran's published snapshot",()=>{
+ const valid={schema:1,profession:"Enchanting",character:"Pepper Fran",source:"WoW Forever addon",recipes:[{id:12,name:"Enchant Bracer - Test"}]};
+ assert.equal(normalizePublished(valid).character,"Pepper Fran");
+ assert.throws(()=>normalizePublished({...valid,character:"Other Player"}));
+ assert.throws(()=>normalizePublished({...valid,character:undefined}));
+ assert.throws(()=>normalizePublished({...valid,source:"sample"}));
+});
+test("public HTML contains no snapshot editing, import, full export or addon download controls",()=>{
+ const html=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","index.html"),"utf8");
+ assert.doesNotMatch(html,/import-dialog|import-open|empty-import|preview-toggle|id="export"|ForeverEnchantExport\.zip|Download snapshot|Import recipes/i);
+});
+test("public JS does not read locally supplied snapshots or expose update handlers",()=>{
+ const js=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","app.js"),"utf8");
+ assert.doesNotMatch(js,/storageKey|importSnapshot|openImport|URL\.createObjectURL|new Blob|import-submit/);
+ assert.match(js,/normalizePublished\(await response\.json\(\)\)/);
+});

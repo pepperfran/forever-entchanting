@@ -2,7 +2,7 @@
 
 An unofficial, original fantasy-themed browser for **learned Enchanting recipes** in WoW Forever. No Blizzard credentials are needed when using the addon. The site is static and can be deployed to GitHub Pages.
 
-The repository initially contains an **empty, explicitly marked snapshot**, not fabricated recipes. The sample grimoire is for testing the interface only.
+The repository initially contains an **empty, explicitly marked snapshot**, not fabricated recipes. The public catalog contains only the published Pepper Fran snapshot and has no import/export interface.
 
 ## Publish the website
 
@@ -17,7 +17,7 @@ The repository initially contains an **empty, explicitly marked snapshot**, not 
 3. Restart the client or /reload, and enable the addon on the character selection screen. If the interface version changed, enable "Load out of date AddOns" if necessary.
 4. Log in to **Pepper Fran**, open your own Enchanting profession, wait for the recipe list to populate, then type **`/enchant-export`** (alias **`/eeexport`**).
 5. Copy the selected JSON using Ctrl+C (Cmd+C on macOS, if supported by your client).
-6. Open the website, click **Import recipes**, paste and press **Import snapshot**.
+6. Sign in to GitHub as `pepperfran` and update the published snapshot as described below.
 
 The exporter uses the Forever-specific `C_TradeSkillUI.GetAllRecipeIDs`, `GetRecipeInfo`, and `GetRecipeSchematic` APIs. It reads all learned, non-dummy recipes rather than relying on current recipe filters. It exports recipe IDs, actual localized names, category, recipe description when available, difficulty, favorite status, basic reagent IDs/names and quantities, plus character name and skill. No bag or bank inventory, authentication credentials, or account details are collected. If item names are not cached, reopen the export after a few seconds. A copy remains in `ForeverEnchantExportDB.lastExport` in the addon's SavedVariables after logout or /reload.
 
@@ -25,9 +25,16 @@ The exporter uses the Forever-specific `C_TradeSkillUI.GetAllRecipeIDs`, `GetRec
 
 ## Update the public recipe list
 
-An import is private to the importing browser (local storage). To show the same recipes to all visitors, click **Download snapshot** after import and replace **`data/character.json`** in this repository with the downloaded file. Commit the change. GitHub Pages rebuilds the public archive. Alternatively, send the export JSON to your assistant to update the repository.
+Only an account with permission to push to this repository can change the public catalog. Do not grant write access to visitors.
 
-Only intentionally publish data you want visitors to see: character name, skill, recipes, and materials. The website has no backend and no account login.
+1. Copy the complete JSON produced by the addon (including the opening and closing braces).
+2. In your authenticated GitHub session, open [`data/character.json` in the GitHub editor](https://github.com/pepperfran/forever-entchanting/edit/main/data/character.json).
+3. Replace the entire file with the export JSON. Verify that the character is Pepper Fran and that no unwanted data is included.
+4. Commit the change to `main`. GitHub Pages will rebuild the public catalog. 
+
+Alternatively, paste the export JSON into your assistant conversation and ask for an authenticated repository update. Visitors cannot import, replace or publish snapshots in the website. Only personal favorites are stored in the visitor's browser.
+
+Only publish data you want visitors to see: character name, skill, recipes, and materials. The public website uses GitHub Pages as a read-only catalog; access control for edits is enforced by GitHub repository permissions, not JavaScript. As with all public static websites, anyone can read and copy the published recipe JSON, even though no bulk export control is shown. The addon code and ZIP are available in the public repository, but cannot publish data to it.
 
 ## Optional Blizzard API sync
 
@@ -39,7 +46,7 @@ If you have your own Blizzard developer application, set environment variables *
 python3 scripts/sync_blizzard.py
 ```
 
-The script verifies the Enchanting profession, retrieves learned recipes, and attempts to enrich the list with static recipe reagent details. It preserves any existing public snapshot if Enchanting or learned recipes are absent. Review the resulting `data/character.json` before committing. Do not store credentials in the repository or paste credentials into the browser importer. The website also accepts raw Blizzard professions JSON, but recipes without reagent details will be flagged as such.
+The script verifies the Enchanting profession, retrieves learned recipes, and attempts to enrich the list with static recipe reagent details. It preserves any existing public snapshot if Enchanting or learned recipes are absent. Review the resulting `data/character.json` before committing. Do not store credentials in the repository or disclose them to visitors. The published snapshot can also be generated by the Blizzard API sync script. Recipes without reagent details will be flagged as such.
 
 ## Local development and tests
 
