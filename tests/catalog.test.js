@@ -19,14 +19,14 @@ class Element {
  scrollIntoView(){}
 }
 function allText(e){return [e.textContent,...e.children.map(allText)].join(" ");}
-async function boot(snapshot){
+async function boot(snapshot,metadata={}){
  const elements=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],new Element()]));
  elements["skill-bar"].parentElement=new Element();
  const stored=new Map();
- let refreshes=0;
- const sandbox={WH:{Tooltips:{refreshLinks:()=>{refreshes++;}}},document:{getElementById:id=>elements[id]??null,createElement:tag=>new Element(tag),body:new Element("body")},localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)},fetch:async()=>({ok:true,json:async()=>snapshot}),matchMedia:()=>({matches:false}),navigator:{clipboard:{writeText:async()=>{}}},setTimeout,clearTimeout,console};
+ let refreshes=0;const requests=[];
+ const sandbox={WH:{Tooltips:{refreshLinks:()=>{refreshes++;}}},document:{getElementById:id=>elements[id]??null,createElement:tag=>new Element(tag),body:new Element("body")},localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)},fetch:async url=>{requests.push(url);return {ok:true,json:async()=>url.startsWith('./')?snapshot:metadata[url]??{}}},matchMedia:()=>({matches:false}),navigator:{clipboard:{writeText:async()=>{}}},setTimeout,clearTimeout,console};
  vm.runInNewContext(js,sandbox);
- await new Promise(resolve=>setImmediate(resolve));elements.refreshCount=()=>refreshes;return elements;
+ await new Promise(resolve=>setImmediate(resolve));elements.refreshCount=()=>refreshes;elements.requests=requests;return elements;
 }
 const fixture={schema:1,profession:"Enchanting",character:"Pepper Fran",skill:42,maxSkill:75,recipes:[
  {id:11,name:"Enchant Bracer - Test A",category:"Bracer Enchants",description:"A defensive enchant.",reagents:[{id:7,name:"Dust",quantity:2}]},
@@ -86,4 +86,47 @@ test("item IDs with uncached names can be renamed by Wowhead, while missing IDs 
 test("the public page uses the official Wowhead embed and Forever profession spell",()=>{
  assert.match(html,/https:\/\/wow\.zamimg\.com\/js\/tooltips\.js/);
  assert.match(html,/spell=7411/);
+});
+
+test("all five published recipes and their distinct reagents use direct CDN image URLs",async()=>{
+ const live={...fixture,recipes:[
+  {id:1245320,name:"Dust to Motes",category:"Reagents",reagents:[{id:10940,name:"Strange Dust",quantity:1}]},
+  {id:7421,name:"Runed Copper Rod",category:"Runed Enchanting Rods",reagents:[{id:6217,name:"Copper Rod",quantity:1},{id:247786,name:"Mote of Magic",quantity:1}]},
+  {id:7428,name:"Enchant Bracer - Minor Deflect",category:"Bracer Enchants",reagents:[{id:10938,name:"Lesser Magic Essence",quantity:1}]},
+  {id:7418,name:"Enchant Bracer - Inferior Stamina",category:"Bracer Enchants",reagents:[{id:247786,name:"Mote of Magic",quantity:1}]},
+  {id:1245321,name:"Novice's Practice Wand",category:"Wands",reagents:[{id:4470,name:"Item #4470",quantity:1},{id:247786,name:"Mote of Magic",quantity:1}]}
+ ]};
+ const expected=[
+  ["inv_elemental_mote_mana","inv_enchant_duststrange"],
+  ["inv_staff_goldfeathered_01","inv_misc_flute_01","inv_elemental_mote_mana"],
+  ["spell_holy_greaterheal","inv_enchant_essencemagicsmall"],
+  ["spell_holy_greaterheal","inv_elemental_mote_mana"],
+  ["inv_weapon_shortblade_09","inv_tradeskillitem_01","inv_elemental_mote_mana"]
+ ];
+ const ids=await boot(live);
+ for(const [i,row] of ids["recipe-list"].querySelectorAll(".recipe").entries()){
+  row.click();
+  const images=ids.details.querySelectorAll(".wowhead-direct-icon");
+  assert.deepEqual(images.map(img=>img.src),expected[i].map((icon,j)=>"https://wow.zamimg.com/images/wow/icons/"+(j?"medium":"large")+"/"+icon+".jpg"));
+  for(const image of images){assert.equal(image.hidden,true);image.events.load();assert.equal(image.hidden,false);image.events.error();assert.equal(image.hidden,true);}
+ }
+ assert.match(allText(ids.details),/Simple Wood/);
+ assert.equal(ids.requests.length,1,"known graphics require no tooltip metadata requests");
+});
+test("new IDs use cached Forever metadata and safe direct CDN links",async()=>{
+ const spell="https://nether.wowhead.com/forever/tooltip/spell/11",item="https://nether.wowhead.com/forever/tooltip/item/7";
+ const ids=await boot(fixture,{[spell]:{icon:"Spell_Arcane_Test"},[item]:{icon:"inv_misc_test"}});
+ const images=ids.details.querySelectorAll(".wowhead-direct-icon");
+ assert.deepEqual(images.map(img=>img.src),["https://wow.zamimg.com/images/wow/icons/large/spell_arcane_test.jpg","https://wow.zamimg.com/images/wow/icons/medium/inv_misc_test.jpg"]);
+ ids["recipe-list"].querySelectorAll(".recipe")[0].click();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(ids.requests.filter(url=>url===spell).length,1);
+ assert.equal(ids.requests.filter(url=>url===item).length,1);
+});
+test("unavailable or invalid icon metadata preserves fallback tiles and ID links",async()=>{
+ const spell="https://nether.wowhead.com/forever/tooltip/spell/11";
+ const ids=await boot(fixture,{[spell]:{icon:"https://bad.example"}}); 
+ assert.equal(ids.details.querySelectorAll(".wowhead-direct-icon").length,0);
+ assert.equal(ids.details.querySelectorAll(".icon-fallback").length,2);
+ assert.equal(ids.details.querySelectorAll(".wowhead-link").length,2);
 });

@@ -77,7 +77,41 @@ function wowheadReference(kind,id){
  if(!["item","spell"].includes(kind)||!/^\d+$/.test(value)||!Number.isSafeInteger(Number(value))||Number(value)<=0)return null;
  return {url:"https://www.wowhead.com/forever/"+kind+"="+value,query:kind+"="+value+"&domain=forever"};
 }
-if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial,recipeGroup,groupRecipes,filterRecipes,wowheadReference};
+// Verified Wowhead icon names for the published Forever recipes and reagents.
+// The CDN image does not depend on the tooltip script discovering dynamic DOM nodes.
+const wowheadIcons={
+ spell:{7411:"trade_engraving",1245320:"inv_elemental_mote_mana",7421:"inv_staff_goldfeathered_01",7428:"spell_holy_greaterheal",7418:"spell_holy_greaterheal",1245321:"inv_weapon_shortblade_09"},
+ item:{10940:"inv_enchant_duststrange",6217:"inv_misc_flute_01",247786:"inv_elemental_mote_mana",10938:"inv_enchant_essencemagicsmall",4470:"inv_tradeskillitem_01"}
+};
+const knownItemNames={4470:"Simple Wood"};
+function wowheadIconURL(icon,large=false){
+ if(typeof icon!=="string"||! /^(?:[a-z0-9_]+)$/i.test(icon))return null;
+ return "https://wow.zamimg.com/images/wow/icons/"+(large?"large":"medium")+"/"+icon.toLowerCase()+".jpg";
+}
+const wowheadIconCache=new Map();
+async function wowheadIcon(kind,id,fetcher=globalThis.fetch){
+ const reference=wowheadReference(kind,id);
+ if(!reference)return null;
+ const known=wowheadIcons[kind]?.[String(id)];
+ if(known)return {icon:known,name:kind==="item"?knownItemNames[String(id)]:undefined};
+ const key=kind+":"+id;
+ if(!wowheadIconCache.has(key)){
+  // Newly learned spells/items: ask the Forever tooltip service for metadata.
+  // Some browser/network configurations may block cross-origin access; the
+  // official tooltip embed and symbolic icon remain as independent fallbacks.
+  wowheadIconCache.set(key,(async()=>{
+   try{
+    const response=await fetcher("https://nether.wowhead.com/forever/tooltip/"+kind+"/"+id,{mode:"cors",credentials:"omit"});
+    if(!response.ok)return null;
+    const metadata=await response.json();
+    if(!wowheadIconURL(metadata?.icon))return null;
+    return {icon:metadata.icon,name:typeof metadata.name==="string"?clean(metadata.name):undefined};
+   }catch{return null;}
+  })());
+ }
+ return wowheadIconCache.get(key);
+}
+if(typeof module!=="undefined")module.exports={normalize,normalizePublished,slotFor,fromBlizzard,normalizeMaterial,recipeGroup,groupRecipes,filterRecipes,wowheadReference,wowheadIconURL,wowheadIcon};
 if(typeof document!=="undefined"){
 let data=base,failed=false,selected=null,qty=1,onlyFav=false,favs={};
 const collapsed=new Set();
@@ -89,18 +123,36 @@ function text(tag,value,className){const el=document.createElement(tag);el.textC
 function button(value,handler,className="button"){const el=text("button",value,className);el.type="button";el.addEventListener("click",handler);return el;}
 function glyph(category){if(category==="material")return ["◇","material"];if(/weapon|shield|rod/i.test(category))return ["✦","weapon"];if(/cloak|chest|bracer|glove|boot|head|leg|shoulder|waist/i.test(category))return ["✧","cloth"];return ["◇","arcane"];}
 function tile(category,large=false){const [g,s]=glyph(category);const el=text("span",g,"tile"+(large?" large":""));el.dataset.style=s;el.setAttribute("aria-hidden","true");return el;}
-// The external plugin may be blocked or load slowly; the original neutral tile
-// remains visible and the item/recipe name always works as a direct link.
+// Render actual CDN image elements independently of the tooltip script.
+function attachWowheadImage(wrap,icon,large){
+ const src=wowheadIconURL(icon,large);if(!src)return;
+ const img=document.createElement("img");
+ img.className="wowhead-direct-icon"+(large?" large":"");
+ img.alt="";img.width=large?54:34;img.height=large?54:34;
+ img.hidden=true;img.decoding="async";img.referrerPolicy="no-referrer";
+ img.addEventListener("load",()=>{img.hidden=false;});
+ img.addEventListener("error",()=>{img.hidden=true;});
+ // Append first: cached images may load before a later DOM insertion.
+ wrap.append(img);img.src=src;
+}
 function wowheadEntity(kind,id,name,category,large=false){
  const wrap=text("span","","wowhead-entity"+(large?" wowhead-recipe":" wowhead-material"));
  const fallback=tile(category,large);fallback.classList.add("icon-fallback");wrap.append(fallback);
  const reference=wowheadReference(kind,id);
- const label=text(reference?"a":"span",name,"wowhead-link"+(large?" recipe-title":" material-name"));
+ const unresolved=kind==="item"&&/^Item #\d+$/.test(name);
+ const label=text(reference?"a":"span",unresolved?(knownItemNames[String(id)]||name):name,"wowhead-link"+(large?" recipe-title":" material-name"));
  if(reference){
   label.href=reference.url;label.target="_blank";label.rel="noopener";
   label.setAttribute("data-wowhead",reference.query);
   label.setAttribute("data-wh-icon-size",large?"large":"medium");
-  if(kind==="item"&&/^Item #\d+$/.test(name))label.setAttribute("data-wh-rename-link","true");
+  if(unresolved)label.setAttribute("data-wh-rename-link","true");
+  const known=wowheadIcons[kind]?.[String(id)];
+  if(known)attachWowheadImage(wrap,known,large);
+  else wowheadIcon(kind,id).then(meta=>{
+   if(!meta)return;
+   attachWowheadImage(wrap,meta.icon,large);
+   if(unresolved&&meta.name)label.textContent=meta.name;
+  });
  }
  wrap.append(label);
  return {wrap,label};

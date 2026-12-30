@@ -193,8 +193,7 @@ footer {margin:18px auto 0;color:#8e8473;font:11px/1.5 system-ui,sans-serif;text
   *,*::before,*::after {scroll-behavior:auto!important;transition:none!important}
 }
 
-/* Original item and spell icons inserted by Wowhead's official embed. Keep the
-   name aligned if Wowhead inserts an icon either beside or within a link. */
+/* Wowhead CDN images work independently of the official tooltip embed. */
 .wowhead-entity {display:flex;align-items:center;gap:10px;min-width:0}
 .wowhead-entity > .wowhead-link,.wowhead-entity h1 > .wowhead-link {display:inline-flex;align-items:center;gap:10px;min-width:0;overflow-wrap:anywhere}
 .wowhead-entity .wowhead-link {color:inherit;text-decoration:none}
@@ -202,7 +201,12 @@ footer {margin:18px auto 0;color:#8e8473;font:11px/1.5 system-ui,sans-serif;text
 .profession-label {gap:12px}
 .profession-label h1 {display:flex;align-items:center;gap:12px}
 .wowhead-entity .icon-fallback {flex:none}
-.wowhead-entity:has(.iconlarge,.iconmedium,.iconsmall,.icontiny,.wh-icon, img,.wowhead-link[style*="background-image"]) > .icon-fallback {display:none}
+.wowhead-entity:has(.iconlarge,.iconmedium,.iconsmall,.icontiny,.wh-icon, img:not([hidden]),.wowhead-link[style*="background-image"]) > .icon-fallback {display:none}
+.wowhead-direct-icon {display:block;flex:none;order:0;width:34px;height:34px;object-fit:cover;border:1px solid #9a7f4e;border-radius:5px;box-shadow:0 1px 3px #0009}
+.wowhead-direct-icon.large {width:54px;height:54px;border-radius:7px}
+.wowhead-direct-icon[hidden] {display:none!important}
+.wowhead-entity:has(> .wowhead-direct-icon:not([hidden])) :is(.iconlarge,.iconmedium,.iconsmall,.icontiny,.wh-icon) {display:none!important}
+.wowhead-entity > .wowhead-link {order:1}
 .wowhead-entity :is(.iconlarge,.iconmedium,.iconsmall,.icontiny,.wh-icon){flex:none;vertical-align:middle}
 .wowhead-material .material-name {font:13px/1.5 system-ui,sans-serif;color:#e0d6c3}
 .material-label {min-width:0}
@@ -211,3 +215,5 @@ footer {margin:18px auto 0;color:#8e8473;font:11px/1.5 system-ui,sans-serif;text
 .wowhead-recipe .recipe-title {font:normal 22px/1.23 Georgia,"Times New Roman",serif}
 footer a {color:inherit;text-decoration:underline}
 @media (max-width:680px) {.wowhead-recipe .recipe-title {font-size:20px}}
+.wowhead-entity:has(> .wowhead-direct-icon:not([hidden])) > .wowhead-link {background-image:none!important}
+.wowhead-entity:has(> .wowhead-direct-icon:not([hidden])) > .wowhead-link img {display:none!important}
