@@ -130,3 +130,22 @@ test("unavailable or invalid icon metadata preserves fallback tiles and ID links
  assert.equal(ids.details.querySelectorAll(".icon-fallback").length,2);
  assert.equal(ids.details.querySelectorAll(".wowhead-link").length,2);
 });
+
+test("footer shows the published export timestamp in Vienna local time",async()=>{
+ const ids=await boot({...fixture,exportedAt:"2026-12-30T08:01:07Z"});
+ assert.match(html,/<footer>[\s\S]*id="last-updated"/);
+ assert.equal(ids["last-update-time"].hidden,false);
+ assert.equal(ids["last-update-status"].hidden,true);
+ assert.equal(ids["last-update-time"].attrs.datetime,"2026-12-30T08:01:07.000Z");
+ assert.match(ids["last-update-time"].textContent,/30 Dec 2026.*09:01/);
+ const summer=await boot({...fixture,exportedAt:"2026-07-01T08:01:07Z"});
+ assert.match(summer["last-update-time"].textContent,/01 Jul 2026.*10:01/);
+});
+test("footer does not invent an update time when there is no export",async()=>{
+ for(const stamp of [null,"invalid"]){
+  const ids=await boot({...fixture,exportedAt:stamp});
+  assert.equal(ids["last-update-time"].hidden,true);
+  assert.equal(ids["last-update-status"].hidden,false);
+  assert.equal(ids["last-update-status"].textContent,"Not yet exported");
+ }
+});

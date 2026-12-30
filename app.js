@@ -167,7 +167,16 @@ $("wowhead-tooltips")?.addEventListener("load",refreshWowhead);
 function starKey(id){return data.character+"::"+id;}
 function isFav(r){return Object.hasOwn(favs,starKey(r.id))?favs[starKey(r.id)]===true:r.favorite===true;}
 function toggleFav(r){favs[starKey(r.id)]=!isFav(r);saveJSON(favKey,favs);render();}
+const exportDateFormat=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Vienna",year:"numeric",month:"short",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",timeZoneName:"short"});
 function status(){
+ const stamp=$("last-update-time"),placeholder=$("last-update-status");
+ stamp.hidden=!data.exportedAt;placeholder.hidden=!!data.exportedAt;
+ if(data.exportedAt){
+  stamp.setAttribute("datetime",data.exportedAt);
+  stamp.textContent=exportDateFormat.format(new Date(data.exportedAt));
+ }else{
+  placeholder.textContent=failed?"Unavailable":"Not yet exported";
+ }
  $("character").textContent=data.character;
  $("skill-label").textContent=data.skill===null?"Skill not published":data.skill+" / "+(data.maxSkill??"?");
  const p=data.maxSkill>0&&data.skill!==null?Math.min(100,data.skill/data.maxSkill*100):0;
